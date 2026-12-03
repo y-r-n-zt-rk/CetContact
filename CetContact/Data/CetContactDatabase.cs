@@ -8,41 +8,77 @@ public class CetContactDatabase
 
     private void CreateDatabase()
     {
-        
-        var path = Path.Combine(FileSystem.AppDataDirectory, "contacts.db3");
-        
-        db=new SQLiteConnection(path);
-        db.CreateTable<PhoneContact>();
+
+        try
+        {
+            var path = Path.Combine(FileSystem.AppDataDirectory, "contacts.db3");
+            db = new SQLiteConnection(path);
+            db.CreateTable<PhoneContact>();
+            var columns = db.GetTableInfo("Contact");
+            if (!columns.Any(c => c.Name == nameof(PhoneContact.PhoneNumbersJson)))
+                db.Execute("ALTER TABLE Contact ADD COLUMN PhoneNumbersJson TEXT NOT NULL DEFAULT '[]'");
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("The contacts database could not be initialized.", ex);
+        }
     }
+    
     public CetContactDatabase()
     {
         CreateDatabase();
     }
-
+    
     public List<PhoneContact> GetAll()
     {
-        return db.Table<PhoneContact>().OrderBy(p => p.Name).ToList();
+        try
+        {
+            var contacts = db.Table<PhoneContact>().OrderBy(c => c.Name).ToList();
+            foreach (var contact in contacts)
+                contact.LoadPhoneNumbers();
+            return contacts;
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Could not load contacts.", ex);
+        }
     }
-
     
     public void AddContact(PhoneContact contact)
     {
-        db.Insert(contact);
-        
-      
-    }
-
-    public void Update(PhoneContact contact)
-    {
-       db.Update(contact);
-        
-    }
-
-    public void Delete(int id)
-    {
-        db.Delete<PhoneContact>(id);
-
+        try
+        {
+            contact.PrepareForStorage();
+            db.Insert(contact);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Could not add the contact.", ex);
+        }
     }
     
-
+    public void Update(PhoneContact contact)
+    {
+        try
+        {
+            contact.PrepareForStorage();
+            db.Update(contact);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Could not update the contact.", ex);
+        }
+    }
+    
+    public void Delete(int id)
+    {
+        try
+        {
+            db.Delete<PhoneContact>(id);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException("Could not delete the contact.", ex);
+        }
+    }
 }
